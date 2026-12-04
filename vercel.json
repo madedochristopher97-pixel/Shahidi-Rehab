@@ -1,0 +1,14 @@
+{
+  "redirects": [
+    { "source": "/blog.html", "destination": "/stories", "permanent": true },
+    { "source": "/blog", "destination": "/stories", "permanent": true }
+  ],
+  "rewrites": [
+    { "source": "/share", "destination": "/share-your-story.html" },
+    { "source": "/stories", "destination": "/stories.html" },
+    { "source": "/stories/:slug", "destination": "/api/story?slug=:slug" }
+  ],
+  "functions": {
+    "api/story.js": { "includeFiles": "templates/**" }
+  }
+}
