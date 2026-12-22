@@ -53,6 +53,8 @@ create table if not exists public.story_reactions (
 
 alter table public.stories enable row level security;
 alter table public.story_reactions enable row level security;
+-- Second lock: the public keys get no access to these tables at all
+revoke all on table public.stories, public.story_reactions from anon, authenticated;
 
 -- One reaction per visitor per kind per story; returns the new count (or the unchanged one for a repeat).
 create or replace function public.add_story_reaction(p_story uuid, p_kind text, p_voter text)

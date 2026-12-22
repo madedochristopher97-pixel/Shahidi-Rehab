@@ -81,7 +81,7 @@ Photos are resized in the visitor's browser, which also drops location and camer
 
 ### One-time setup
 
-1. **Supabase** (database and photo storage): create a free project at [supabase.com](https://supabase.com). Open **SQL Editor**, paste all of `supabase/schema.sql` and run it. It creates the tables and the `story-photos` bucket.
+1. **Supabase** (database and photo storage): done. The project is **restora-stories** (`gkwrkxmknhhfjqcpgxzd`, Frankfurt), with the tables and the `story-photos` bucket already in place. To rebuild it elsewhere, create a project at [supabase.com](https://supabase.com), open **SQL Editor**, paste all of `supabase/schema.sql` and run it.
 2. In Supabase **Project Settings → API keys**, copy the **Project URL** and a **secret** key (`sb_secret_...`; the older `service_role` key also works). The secret key must never go in the browser or in git.
 3. **Resend** (emails): create an account at [resend.com](https://resend.com), add the domain `restorarehabcenter.com`, and add the DNS records it shows in **Vercel → Domains → restorarehabcenter.com → DNS records**. Once it says Verified, create an API key.
 4. **Vercel → Settings → Environment Variables**, for Production and Preview:
