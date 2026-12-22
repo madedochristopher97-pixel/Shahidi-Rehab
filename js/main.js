@@ -222,6 +222,7 @@
 
   /* ---------- Share your story: guided form, optional photo, sent to /api/stories for review ---------- */
   var DRAFT_KEY = 'restora-story-draft';
+  var CARRIED_KEY = 'restora-story-carried'; // which field the stories page put the visitor's words in
   var MIN_STORY = 100;
 
   function initTellForm() {
@@ -282,6 +283,24 @@
     });
     form.addEventListener('change', updateName);
     updateName(); updateProgress();
+
+    // Arriving from the stories page: say where the words went, or open the question that was picked
+    try {
+      var carried = sessionStorage.getItem(CARRIED_KEY);
+      if (carried && el[carried]) {
+        var kept = form.querySelector('[data-carried]');
+        kept.querySelector('a').href = '#' + el[carried].id;
+        kept.hidden = false;
+      }
+      sessionStorage.removeItem(CARRIED_KEY);
+    } catch (e) {}
+    var picked = window.location.hash.length > 1 && document.getElementById(window.location.hash.slice(1));
+    if (picked && form.contains(picked)) {
+      window.addEventListener('load', function () {
+        if (/^(INPUT|TEXTAREA)$/.test(picked.tagName)) picked.focus({ preventScroll: true });
+        picked.scrollIntoView({ block: picked.tagName === 'FIELDSET' ? 'start' : 'center' });
+      });
+    }
 
     // Photo: resized in the browser (max 1600px), re-encoded as JPEG, which also drops location data
     var pick = form.querySelector('[data-photo]');
@@ -401,12 +420,12 @@
     var hub = document.querySelector('[data-hub]');
     if (!hub) return;
     var wall = hub.querySelector('[data-hub-wall]');
-    var empty = hub.querySelector('[data-hub-empty]');
     var more = hub.querySelector('[data-hub-more]');
     var filters = hub.querySelector('[data-hub-filters]');
     var featuredBox = document.querySelector('[data-hub-featured]');
     var statsEl = document.querySelector('[data-hub-stats]');
-    var drift = document.querySelector('[data-hub-drift]');
+    var section = hub.closest('[data-hub-section]');
+    var ring = initRing();
     var state = { sharedBy: '', recoveredFrom: '', country: '', language: '' };
     var all = [], featured = null, shown = 0, list = [];
 
@@ -424,7 +443,7 @@
         (s.photoUrl ? '<a class="tale-card-media" href="' + storyUrl(s.slug) + '" tabindex="-1" aria-hidden="true"><img src="' + esc(s.photoUrl) + '" alt="" loading="lazy" decoding="async"></a>' : '') +
         '<div class="tale-card-body"><p class="tale-card-kicker">' + meta + '</p>' +
         '<h3 class="tale-card-quote"><a href="' + storyUrl(s.slug) + '">&ldquo;' + esc(s.headline) + '&rdquo;</a></h3>' +
-        '<p class="tale-card-excerpt">' + esc(s.excerpt) + '</p>' + by + reactionsHtml(s, true) + '</div></article>';
+        '<p class="tale-card-excerpt">' + esc(s.excerpt) + '</p>' + by + (s.sample ? '' : reactionsHtml(s, true)) + '</div></article>';
     }
 
     function renderFeatured(s) {
@@ -437,14 +456,6 @@
         '<a class="btn btn-navy" href="' + storyUrl(s.slug) + '">Read ' + (s.name === 'Anonymous' ? 'the full story' : esc(s.name.replace(/\.$/, '')) + '’s story') + '</a>' +
         reactionsHtml(s, false) + '</div></div>';
       featuredBox.hidden = false;
-    }
-
-    function renderDrift(stories) {
-      if (!drift || stories.length < 3) return;
-      drift.innerHTML = stories.slice(0, 6).map(function (s, i) {
-        return '<a class="drift-card drift-' + i + '" href="' + storyUrl(s.slug) + '" tabindex="-1"><span class="drift-quote">&ldquo;' + esc(s.headline) + '&rdquo;</span><span class="drift-by">' + esc(s.name) + ', ' + esc(s.country) + '</span></a>';
-      }).join('');
-      drift.closest('.hub-hero').classList.add('has-drift');
     }
 
     function options(select, values, allLabel) {
@@ -529,7 +540,6 @@
           (!state.country || s.country === state.country) && (!state.language || s.language === state.language);
       });
       wall.innerHTML = ''; shown = 0; cards = []; cols = [];
-      empty.hidden = true;
       if (!list.length && filtering) {
         wall.innerHTML = '<p class="hub-nomatch">No stories match those choices yet. <button type="button" class="text-link" data-clear>Show all stories</button></p>';
         more.hidden = true;
@@ -547,25 +557,215 @@
     });
     more.addEventListener('click', appendPage);
 
+    function show(data) {
+      hub.classList.remove('is-loading');
+      all = (data && data.stories) || [];
+      if (!all.length) { if (data) ring.none(); return; } // no answer from the server is not the same as no stories
+      ring.fill(all);
+      fillSays(all);
+      section.hidden = false;
+      featured = all.filter(function (s) { return s.slug === data.featured; })[0] || null;
+      if (featured) renderFeatured(featured);
+      var st = data.stats;
+      if (statsEl && st && st.stories) {
+        statsEl.textContent = st.stories + (st.stories === 1 ? ' story' : ' stories') + ' shared from ' + st.countries + (st.countries === 1 ? ' country' : ' countries') +
+          (st.reactions ? ', with ' + st.reactions + (st.reactions === 1 ? ' message' : ' messages') + ' of hope and support' : '') + '.';
+        statsEl.hidden = false;
+      }
+      setupFilters();
+      apply();
+      if (window.ScrollTrigger) window.ScrollTrigger.refresh();
+    }
+
+    // stories.html?preview-stories shows the layout with labelled samples. Visitors never see them.
+    if (/[?&]preview-stories(=|&|$)/.test(window.location.search)) { show(sampleStories()); return; }
+
     fetch('/api/stories', { headers: { Accept: 'application/json' } })
       .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (data) {
-        hub.classList.remove('is-loading');
-        all = (data && data.stories) || [];
-        if (!all.length) { empty.hidden = false; return; }
-        featured = all.filter(function (s) { return s.slug === data.featured; })[0] || null;
-        if (featured) renderFeatured(featured);
-        var st = data.stats;
-        if (statsEl && st && st.stories) {
-          statsEl.textContent = st.stories + (st.stories === 1 ? ' story' : ' stories') + ' shared from ' + st.countries + (st.countries === 1 ? ' country' : ' countries') +
-            (st.reactions ? ', with ' + st.reactions + (st.reactions === 1 ? ' message' : ' messages') + ' of hope and support' : '') + '.';
-          statsEl.hidden = false;
+      .then(show)
+      .catch(function () { hub.classList.remove('is-loading'); });
+  }
+
+  // Placeholder text only: nothing here describes a real or an invented person
+  function sampleStories() {
+    var lines = ['Sample line. A real person\u2019s own words go here.', 'Sample line, a little longer, to show how a headline of two or three rows sits inside the ring of paintings.', 'Sample short line.'];
+    var out = [];
+    for (var i = 0; i < 9; i++) {
+      out.push({ slug: 'sample-' + (i + 1), sample: true, name: 'Sample name ' + (i + 1), sharedBy: ['recovery', 'family', 'friend'][i % 3], sharedByLabel: ['Person in recovery', 'Family member', 'Friend'][i % 3],
+        country: 'Country', language: 'en', headline: lines[i % 3], excerpt: 'Placeholder text. The opening of an approved story appears here, in the words of the person who shared it.' });
+    }
+    return { stories: out, featured: null, stats: null };
+  }
+
+  /* ---------- Stories page: the ring of paintings ----------
+     Each painting holds one thing to read. The page ships with the questions and promises from the
+     share form; approved stories take their places, newest first, clockwise from the top.
+     Wide screens: hover, focus or tap a painting and it opens in the middle of the ring.
+     Narrow screens: the paintings become a row to swipe, and the middle one is open below it. */
+  function initRing() {
+    var stage = document.querySelector('[data-ring]');
+    var list = stage.querySelector('[data-ring-list]');
+    var read = stage.querySelector('[data-ring-read]');
+    var intro = stage.querySelector('[data-ring-intro]');
+    var cards = Array.prototype.slice.call(list.querySelectorAll('.ring-card'));
+    var row = window.matchMedia('(max-width: 1023px)');
+    var active = null;
+
+    function part(card, name) { return card.querySelector('[data-ring-' + name + ']').textContent; }
+    function open(card) {
+      if (card === active) return;
+      if (active) active.classList.remove('is-active');
+      active = card;
+      stage.classList.toggle('has-active', !!card);
+      if (!card) return;
+      card.classList.add('is-active');
+      var title = part(card, 'title');
+      var link = '<a class="text-link" tabindex="-1" href="' + esc(card.getAttribute('href')) + '"' + (card.target ? ' target="_blank" rel="noopener"' : '') + '>' + esc(part(card, 'cta')) + '</a>';
+      read.innerHTML = '<div class="ring-page"' + (card.lang ? ' lang="' + card.lang + '"' : '') + '><p class="ring-title' + (title.length > 70 ? ' is-long' : '') + '">' + esc(title) + '</p>' +
+        (card.hasAttribute('data-by') ? '<p class="ring-by">' + esc(card.getAttribute('data-by')) + '</p>' : '') +
+        '<p class="ring-body">' + esc(part(card, 'body')) + '</p>' + link + '</div>';
+    }
+
+    function middle() {
+      var box = list.getBoundingClientRect(), mid = box.left + box.width / 2, best = null, gap = Infinity;
+      cards.forEach(function (c) {
+        var r = c.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - mid);
+        if (d < gap) { gap = d; best = c; }
+      });
+      return best;
+    }
+    function centre(card) {
+      var r = card.getBoundingClientRect(), box = list.getBoundingClientRect();
+      list.scrollBy({ left: r.left + r.width / 2 - box.left - box.width / 2, behavior: reduceMotion ? 'auto' : 'smooth' });
+    }
+    var ticking = false;
+    list.addEventListener('scroll', function () {
+      if (!row.matches || ticking) return;
+      ticking = true;
+      requestAnimationFrame(function () { ticking = false; if (row.matches) open(middle()); });
+    }, { passive: true });
+
+    var openAtPress = null, pressType = '';
+    cards.forEach(function (card) {
+      card.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse' && !row.matches) open(card); });
+      card.addEventListener('pointerdown', function (e) { openAtPress = active; pressType = e.pointerType; });
+      card.addEventListener('focus', function () { if (!row.matches) open(card); });
+      // A first tap opens the painting; tapping it again follows its link
+      card.addEventListener('click', function (e) {
+        var pressed = e.detail > 0;
+        if (!pressed || openAtPress === card || (pressType === 'mouse' && !row.matches)) return;
+        e.preventDefault();
+        if (row.matches) centre(card); else open(card);
+      });
+    });
+    stage.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse' && !row.matches && !list.contains(document.activeElement)) open(null); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !row.matches) open(null); });
+
+    // As a row, the last three paintings go in front of the first, so there is something to swipe to on both sides
+    function setMode() {
+      open(null);
+      cards.forEach(function (c) { list.appendChild(c.parentNode); });
+      if (!row.matches) return;
+      cards.slice(-3).reverse().forEach(function (c) { list.insertBefore(c.parentNode, list.firstChild); });
+      var r = cards[0].getBoundingClientRect(), box = list.getBoundingClientRect();
+      list.scrollLeft += r.left + r.width / 2 - box.left - box.width / 2;
+      open(cards[0]);
+    }
+    if (row.addEventListener) row.addEventListener('change', setMode);
+    setMode();
+
+    // Depth: the layers drift a few pixels apart as the pointer moves (the 3D space in the design)
+    if (!reduceMotion && window.matchMedia('(hover: hover)').matches) {
+      stage.addEventListener('pointermove', function (e) {
+        if (row.matches) return;
+        var r = stage.getBoundingClientRect();
+        stage.style.setProperty('--px', ((e.clientX - r.left) / r.width * 2 - 1).toFixed(3));
+        stage.style.setProperty('--py', ((e.clientY - r.top) / r.height * 2 - 1).toFixed(3));
+      });
+    }
+
+    // Fetch all the paintings together a screen ahead, so none is blank when the ring opens or is swiped
+    if ('IntersectionObserver' in window) {
+      var ahead = new IntersectionObserver(function (entries) {
+        if (!entries.some(function (en) { return en.isIntersecting; })) return;
+        ahead.disconnect();
+        cards.forEach(function (c) { c.querySelector('img').loading = 'eager'; });
+      }, { rootMargin: '900px 0px' });
+      ahead.observe(stage);
+    }
+
+    // The ring opens out once, when it first comes into view
+    if ('IntersectionObserver' in window && !reduceMotion) {
+      stage.classList.add('will-open');
+      var io = new IntersectionObserver(function (entries) {
+        if (!entries.some(function (en) { return en.isIntersecting; })) return;
+        io.disconnect();
+        stage.classList.add('is-open');
+      }, { threshold: 0.12 });
+      io.observe(stage);
+    }
+
+    return {
+      none: function () { intro.textContent = 'The first stories are not up yet. Until they are, each painting holds a question, or a promise, to help you tell yours.'; },
+      fill: function (stories) {
+        open(null);
+        stories.slice(0, cards.length).forEach(function (s, i) {
+          var card = cards[i];
+          card.href = s.sample ? '#wall' : storyUrl(s.slug);
+          card.removeAttribute('target'); card.removeAttribute('rel');
+          if (s.language === 'sw') card.lang = 'sw';
+          card.setAttribute('data-by', [s.name, s.sharedByLabel, s.country].filter(Boolean).join(', '));
+          card.querySelector('[data-ring-title]').textContent = '\u201c' + s.headline + '\u201d';
+          card.querySelector('[data-ring-body]').textContent = s.excerpt;
+          card.querySelector('[data-ring-cta]').textContent = 'Read the full story';
+        });
+        intro.textContent = stories[0].sample ? 'Sample stories, for layout only. None of these are real.' :
+          stories.length < cards.length ? 'Start at the top for the newest stories. The other paintings hold a question, or a promise, to help you tell yours.' :
+          'Each painting holds a story, in the words of the person who lived it.';
+        if (row.matches) open(middle());
+      }
+    };
+  }
+
+  // The four speech bubbles beside the headline: typing dots until there are four stories to quote
+  function fillSays(stories) {
+    var says = document.querySelectorAll('[data-says] .say');
+    if (stories.length < says.length) return;
+    says.forEach(function (b, i) {
+      b.classList.add('is-said');
+      b.querySelector('.say-text').innerHTML = '<span>' + esc(stories[i].headline) + '</span>';
+    });
+  }
+
+  /* ---------- Stories page: "Write your story..." opens the share form with the words already in it ---------- */
+  function initWriteBar() {
+    var bar = document.querySelector('[data-write-bar]');
+    if (!bar) return;
+    var box = bar.querySelector('textarea');
+    var note = document.querySelector('[data-write-note]');
+    function grow() { box.style.height = 'auto'; box.style.height = Math.min(box.scrollHeight, 220) + 'px'; }
+    box.addEventListener('input', grow);
+    bar.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var words = box.value.trim();
+      var url = 'share-your-story.html' + (e.submitter && e.submitter.hasAttribute('data-write-photo') ? '#tellPhoto' : '');
+      if (words) {
+        // Kept in this browser only, never in the address. One short line becomes the headline;
+        // anything longer goes to the first question, after whatever an earlier draft already says.
+        try {
+          var draft = JSON.parse(localStorage.getItem(DRAFT_KEY)) || {};
+          var field = words.length <= 140 && words.indexOf('\n') === -1 && !(draft.headline || '').trim() ? 'headline' : 'before';
+          draft[field] = field === 'before' && draft.before ? (draft.before.trim() + '\n\n' + words).slice(0, 2500) : words;
+          localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+          sessionStorage.setItem(CARRIED_KEY, field);
+          box.value = '';
+        } catch (err) {
+          note.textContent = 'This browser will not keep your words for the next page. Please copy them, then open Share your story from the bottom of this page.';
+          return;
         }
-        renderDrift(all.filter(function (s) { return !featured || s.slug !== featured.slug; }));
-        setupFilters();
-        apply();
-      })
-      .catch(function () { hub.classList.remove('is-loading'); empty.hidden = false; });
+      }
+      window.location.href = url;
+    });
   }
 
   /* ---------- Lenis smooth scroll, wired to GSAP's ticker ---------- */
@@ -1034,6 +1234,7 @@
     initTellForm();
     initReactions();
     initShare();
+    initWriteBar();
     initStoriesHub();
     initSmoothScroll();
     initDrawer();

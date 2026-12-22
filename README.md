@@ -64,7 +64,7 @@ The form checks FormSubmit's `success` flag, not just the HTTP status, because F
 
 ## Recovery stories
 
-`stories.html` (served at **/stories**) is the stories hub: a wall of approved stories with filters, a Story of the week, and reactions ("This gave me hope", "Me too", "Sending strength"). Each story has its own page at **/stories/<slug>** with share buttons and its own link preview. **/share** is the short link to send to groups; it opens `share-your-story.html` with its own preview image (`images/og-share.jpg`). The old `blog.html` redirects to /stories, and the three articles are now "Guides from our team" on the Families page (`resources.html#guides`).
+`stories.html` (served at **/stories**) is the stories hub, built from the Figma frame `41:2`. The write bar in the hero opens the share form with the visitor's words already in it. Below it is a ring of 12 paintings to hover (a row to swipe on phones and tablets): approved stories fill them newest first, and any painting without a story holds a question or promise from the share form. Under that come a Story of the week and a wall of every approved story with filters and reactions ("This gave me hope", "Me too", "Sending strength"), both hidden until there are stories. `/stories?preview-stories` shows the layout with labelled samples. Each story has its own page at **/stories/<slug>** with share buttons and its own link preview. **/share** is the short link to send to groups; it opens `share-your-story.html` with its own preview image (`images/og-share.jpg`). The old `blog.html` redirects to /stories, and the three articles are now "Guides from our team" on the Families page (`resources.html#guides`).
 
 The home page carousel fills itself from the newest approved stories once there are **3 or more**; until then it stays hidden. `?preview-stories` on the home page still shows the old samples.
 
@@ -98,7 +98,7 @@ Photos are resized in the visitor's browser, which also drops location and camer
 
 5. Redeploy, then send a test story from the preview link and approve it from the email.
 
-If Supabase is not set up, the hub shows its welcome message, the home carousel stays hidden, and the form tells visitors to send their story on WhatsApp instead. If Resend is not set up, stories are still saved but no email is sent (Vercel's logs say so).
+If Supabase is not set up, the hub's paintings keep their questions and promises, the home carousel stays hidden, and the form tells visitors to send their story on WhatsApp instead. If Resend is not set up, stories are still saved but no email is sent (Vercel's logs say so).
 
 To delete a story by hand, delete its row in Supabase **Table Editor → stories** and its photo in **Storage → story-photos**.
 

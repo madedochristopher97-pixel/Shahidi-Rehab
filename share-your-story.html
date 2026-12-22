@@ -131,6 +131,7 @@
         <div class="tell-panel">
           <h2 id="tellTitle" class="visually-hidden">Write your story</h2>
           <form class="form tell" id="tellForm" data-tell novalidate>
+            <p class="tell-carried" data-carried hidden>We kept what you wrote. It is waiting in part 2, <a href="#tHeadline">Your story</a>.</p>
 
             <fieldset class="tell-step">
               <legend><span class="tell-num">1</span>About you</legend>
@@ -190,7 +191,7 @@
               <p class="field-help">Please do not name other people or include phone numbers, links or detailed descriptions of drug use. It keeps everyone safe, including you.</p>
             </fieldset>
 
-            <fieldset class="tell-step">
+            <fieldset class="tell-step" id="tellPhoto">
               <legend><span class="tell-num">3</span>A photo <span class="hint">(optional)</span></legend>
               <p class="tell-guide">A photo of you, or of something that matters in your recovery: a place, your hands, the view on your first good morning. Stories with a photo feel closer to the reader, but it is completely your choice.</p>
               <div class="photo-pick" data-photo>
