@@ -294,7 +294,7 @@ ul, ol { list-style: none; }
   width: calc(1769.562 * var(--u)); height: calc(885.043 * var(--u));
   /* The hill turns like solid ground: hinged near its foot, so the crest and the closest flowers move by different amounts */
   transform-origin: 50% 82%;
-  transform: translate(-50%, calc(-50% + var(--sy) * 70 * var(--u))) perspective(calc(1500 * var(--u))) rotateX(calc(var(--my) * -3.2deg)) rotateY(calc(var(--mx) * 2.6deg)) translate(calc(28.6 * var(--u)), calc(-1.45 * var(--u))) rotate(-5.796deg);
+  transform: translate(-50%, calc(-50% + (36 + var(--sy) * 70) * var(--u))) perspective(calc(1500 * var(--u))) rotateX(calc(var(--my) * -3.2deg)) rotateY(calc(var(--mx) * 2.6deg)) translate(calc(28.6 * var(--u)), calc(-1.45 * var(--u))) rotate(-5.796deg);
 }
 /* White haze along the bottom edge (Figma: 1903 x 575 ellipse, Gaussian blur) */
 .hc-haze {
