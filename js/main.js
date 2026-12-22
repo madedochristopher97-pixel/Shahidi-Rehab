@@ -114,66 +114,458 @@
     });
   }
 
-  /* ---------- Share your story: sent to the team's inbox for approval, never straight onto the site ----------
-     The email's field names match the parts of a story card, so an approved email can be copied into
-     index.html as it is. Approval steps are in README.md ("Recovery stories"). */
-  function initReviewForm() {
-    var form = document.querySelector('form[data-review]');
+  /* ---------- Recovery stories: shared helpers ----------
+     Stories come from /api/stories (api/stories.js). Every story there has been approved by the team. */
+  var REACTIONS = [
+    { kind: 'hope', label: 'This gave me hope', icon: '<path d="M12 21v-8"/><path d="M12 13c0-4 3-6 7-6 0 4-3 6-7 6Z"/><path d="M12 15c0-3-2.5-5-6-5 0 3 2.5 5 6 5Z"/>' },
+    { kind: 'metoo', label: 'Me too', icon: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 20c.6-3.4 2.8-5.4 5.5-5.4s4.9 2 5.5 5.4"/><circle cx="17" cy="9" r="2.6"/><path d="M15.6 14.8c2.4-.3 4.3 1.4 4.9 4.6"/>' },
+    { kind: 'strength', label: 'Sending strength', icon: '<path d="M12 20s-7.5-4.4-7.5-10A4.5 4.5 0 0 1 12 7.3 4.5 4.5 0 0 1 19.5 10c0 5.6-7.5 10-7.5 10Z"/>' }
+  ];
+  var REACTED_KEY = 'restora-reacted';
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function storyUrl(slug) { return '/stories/' + encodeURIComponent(slug); }
+  function initialsOf(name) {
+    if (!name || name === 'Anonymous') return '';
+    return name.replace(/\./g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(function (p) { return p.charAt(0).toUpperCase(); }).join('');
+  }
+  function toneOf(slug) {
+    var h = 0;
+    for (var i = 0; i < slug.length; i++) h = (h * 31 + slug.charCodeAt(i)) >>> 0;
+    return 'tone-' + (h % 4);
+  }
+  function monogram(s, cls) {
+    var ini = initialsOf(s.name);
+    return '<span class="' + cls + ' tale-mono ' + toneOf(s.slug) + '" aria-hidden="true">' +
+      (ini ? '<span>' + esc(ini) + '</span>' : '<svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + REACTIONS[0].icon + '</svg>') + '</span>';
+  }
+  function reactedMap() { try { return JSON.parse(localStorage.getItem(REACTED_KEY)) || {}; } catch (e) { return {}; } }
+  function reactionsHtml(s, compact) {
+    var mine = reactedMap()[s.slug] || [];
+    return '<div class="react' + (compact ? ' react--compact' : '') + '" data-react="' + esc(s.slug) + '" role="group" aria-label="React to this story">' +
+      REACTIONS.map(function (r) {
+        var on = mine.indexOf(r.kind) !== -1;
+        return '<button type="button" class="react-btn" data-kind="' + r.kind + '" aria-pressed="' + on + '"' + (compact ? ' aria-label="' + r.label + '"' : '') + '>' +
+          '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + r.icon + '</svg>' +
+          (compact ? '' : '<span class="react-label">' + r.label + '</span>') +
+          '<span class="react-count">' + ((s.reactions && s.reactions[r.kind]) || 0) + '</span></button>';
+      }).join('') + '</div>';
+  }
+
+  /* ---------- Reactions (hub cards, story pages): one of each per visitor, no account ---------- */
+  function initReactions() {
+    // Server-rendered story pages: mark what this visitor already reacted with
+    var mine = reactedMap();
+    document.querySelectorAll('[data-react]').forEach(function (group) {
+      (mine[group.getAttribute('data-react')] || []).forEach(function (k) {
+        var b = group.querySelector('[data-kind="' + k + '"]');
+        if (b) b.setAttribute('aria-pressed', 'true');
+      });
+    });
+    document.addEventListener('click', function (e) {
+      var btn = e.target.closest('.react-btn');
+      if (!btn || btn.getAttribute('aria-pressed') === 'true' || btn.disabled) return;
+      var group = btn.closest('[data-react]');
+      var slug = group.getAttribute('data-react');
+      var kind = btn.getAttribute('data-kind');
+      var countEl = btn.querySelector('.react-count');
+      var before = Number(countEl.textContent) || 0;
+      btn.setAttribute('aria-pressed', 'true');
+      btn.classList.add('just-reacted');
+      countEl.textContent = before + 1;
+      var map = reactedMap();
+      map[slug] = (map[slug] || []).concat(kind);
+      try { localStorage.setItem(REACTED_KEY, JSON.stringify(map)); } catch (err) {}
+      fetch('/api/react', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slug: slug, kind: kind }) })
+        .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+        .then(function (d) { if (typeof d.count === 'number') countEl.textContent = d.count; })
+        .catch(function () {
+          btn.setAttribute('aria-pressed', 'false');
+          countEl.textContent = before;
+          var m = reactedMap();
+          m[slug] = (m[slug] || []).filter(function (k) { return k !== kind; });
+          try { localStorage.setItem(REACTED_KEY, JSON.stringify(m)); } catch (err) {}
+        });
+    });
+  }
+
+  /* ---------- Share buttons: copy link (WhatsApp, Facebook and X are plain links) ---------- */
+  function initShare() {
+    document.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-copy]');
+      if (!btn) return;
+      var box = btn.closest('[data-share]');
+      var url = (box && box.getAttribute('data-url')) || window.location.href;
+      var done = function () {
+        var label = btn.getAttribute('data-label') || btn.textContent;
+        btn.setAttribute('data-label', label);
+        btn.textContent = 'Link copied';
+        setTimeout(function () { btn.textContent = label; }, 2200);
+      };
+      // In-app browsers (WhatsApp, Instagram, Facebook) often block the clipboard API, so fall back to
+      // the older copy command, and only then show the link to copy by hand
+      var legacy = function () {
+        var ta = document.createElement('textarea');
+        ta.value = url; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (err) {}
+        document.body.removeChild(ta);
+        if (ok) done(); else { try { window.prompt('Copy this link:', url); } catch (err) {} }
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, legacy);
+      else legacy();
+    });
+  }
+
+  /* ---------- Share your story: guided form, optional photo, sent to /api/stories for review ---------- */
+  var DRAFT_KEY = 'restora-story-draft';
+  var MIN_STORY = 100;
+
+  function initTellForm() {
+    var form = document.querySelector('form[data-tell]');
     if (!form) return;
+    var el = form.elements;
     var feedback = form.querySelector('.form-feedback');
     var button = form.querySelector('button[type="submit"]');
     var label = button.textContent;
-    var story = form.elements.story;
-    var count = form.querySelector('.field-count');
-    var max = Number(story.getAttribute('maxlength')) || 400;
+    var done = document.querySelector('.tell-done');
+    var parts = ['before', 'turning', 'now', 'advice'];
+    var saved = ['firstName', 'lastName', 'country', 'recoveredFrom', 'milestone', 'headline', 'before', 'turning', 'now', 'advice', 'language', 'email', 'photoAlt'];
+    var photoData = null;
 
     function show(type, text) { feedback.className = 'form-feedback ' + type; feedback.textContent = text; }
-    function updateCount() { var left = max - story.value.length; count.textContent = left < 120 ? left + ' characters left' : ''; }
-    story.addEventListener('input', updateCount);
+    function val(n) { return (el[n].value || '').trim(); }
+    function radio(n) { var r = form.querySelector('input[name="' + n + '"]:checked'); return r ? r.value : ''; }
+
+    // Name preview mirrors api/_lib/model.js displayName()
+    var nameLine = form.querySelector('[data-name-line]');
+    function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ''; }
+    function updateName() {
+      var f = cap(val('firstName')), l = cap(val('lastName')), style = radio('nameStyle');
+      if (style !== 'anonymous' && !f) { nameLine.textContent = 'Type your first name to see how it will appear.'; return; }
+      var out = 'Anonymous';
+      if (style === 'first') out = f;
+      else if (style === 'initials') out = f.charAt(0).toUpperCase() + '.' + (l ? ' ' + l.charAt(0).toUpperCase() + '.' : '');
+      else if (style !== 'anonymous') out = f + (l ? ' ' + l.charAt(0).toUpperCase() + '.' : '');
+      nameLine.innerHTML = 'Your name will show as <strong>' + esc(out) + '</strong>' + (/\.$/.test(out) ? '' : '.');
+    }
+
+    var progress = form.querySelector('[data-progress]');
+    function storyLength() { return parts.reduce(function (n, p) { return n + val(p).length; }, 0); }
+    function updateProgress() {
+      var n = storyLength();
+      progress.textContent = n === 0 ? '' : n < MIN_STORY ? 'Keep going: a few more sentences and your story is ready to send.' : 'That is enough to send. Add more if you like.';
+      progress.classList.toggle('is-ready', n >= MIN_STORY);
+    }
+
+    // Draft: text is kept in this browser until the story is sent (never the photo)
+    try {
+      var draft = JSON.parse(localStorage.getItem(DRAFT_KEY));
+      if (draft) {
+        saved.forEach(function (n) { if (draft[n] && el[n]) el[n].value = draft[n]; });
+        ['nameStyle', 'sharedBy'].forEach(function (n) { var r = draft[n] && form.querySelector('input[name="' + n + '"][value="' + draft[n] + '"]'); if (r) r.checked = true; });
+      }
+    } catch (e) {}
+    var draftTimer = null;
+    form.addEventListener('input', function () {
+      updateName(); updateProgress();
+      clearTimeout(draftTimer);
+      draftTimer = setTimeout(function () {
+        var d = {};
+        saved.forEach(function (n) { d[n] = el[n].value; });
+        d.nameStyle = radio('nameStyle'); d.sharedBy = radio('sharedBy');
+        try { localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch (e) {}
+      }, 400);
+    });
+    form.addEventListener('change', updateName);
+    updateName(); updateProgress();
+
+    // Photo: resized in the browser (max 1600px), re-encoded as JPEG, which also drops location data
+    var pick = form.querySelector('[data-photo]');
+    var fileInput = form.querySelector('#tPhoto');
+    var previewBox = pick.querySelector('.photo-preview');
+    var drop = pick.querySelector('.photo-drop');
+    var extra = form.querySelector('.photo-extra');
+    function clearPhoto() {
+      photoData = null; fileInput.value = '';
+      previewBox.hidden = true; drop.hidden = false; extra.hidden = true;
+      el.consentPhoto.checked = false;
+    }
+    pick.querySelector('[data-photo-remove]').addEventListener('click', function () { clearPhoto(); drop.focus(); });
+    fileInput.addEventListener('change', function () {
+      var file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      if (!/^image\//.test(file.type) && !/\.(heic|heif)$/i.test(file.name)) { show('error', 'Please choose a photo file.'); return; }
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var max = 1600, scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        var q = 0.85, data = c.toDataURL('image/jpeg', q);
+        while (data.length > 3800000 && q > 0.4) { q -= 0.15; data = c.toDataURL('image/jpeg', q); }
+        photoData = data;
+        pick.querySelector('[data-photo-img]').src = data;
+        previewBox.hidden = false; drop.hidden = true; extra.hidden = false;
+        show('', '');
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        clearPhoto();
+        show('error', 'This photo could not be opened here. Please choose a JPG or PNG, or take a screenshot of it and choose that.');
+      };
+      img.src = url;
+    });
+
+    // Errors show under the field they are about (and again by the Send button), and clear once it changes
+    var fieldErr = document.createElement('p');
+    fieldErr.className = 'field-error'; fieldErr.id = 'tellFieldError';
+    var errTarget = null;
+    function clearFieldError() {
+      if (errTarget) { errTarget.removeAttribute('aria-invalid'); errTarget.removeAttribute('aria-describedby'); }
+      errTarget = null;
+      if (fieldErr.parentNode) fieldErr.parentNode.removeChild(fieldErr);
+    }
+    form.addEventListener('input', clearFieldError);
+    form.addEventListener('change', clearFieldError);
+    function fail(field, text) {
+      show('error', text);
+      clearFieldError();
+      var target = field && (form.querySelector('input[name="' + field + '"]') || el[field]);
+      if (!target || !target.focus) return false;
+      var box = target.closest('[role="radiogroup"], .field');
+      var after = box ? null : (target.closest('.check-field') || target);
+      fieldErr.textContent = text;
+      if (box) box.appendChild(fieldErr); else after.parentNode.insertBefore(fieldErr, after.nextSibling);
+      errTarget = target;
+      target.setAttribute('aria-invalid', 'true');
+      target.setAttribute('aria-describedby', 'tellFieldError');
+      target.focus({ preventScroll: true });
+      fieldErr.scrollIntoView({ block: 'center', behavior: reduceMotion ? 'auto' : 'smooth' });
+      return false;
+    }
+    function check() {
+      var style = radio('nameStyle');
+      if (style !== 'anonymous' && !val('firstName')) return fail('firstName', 'Please add your first name, or choose Anonymous.');
+      if (!val('country')) return fail('country', 'Please add the country you live in.');
+      if (!radio('sharedBy')) return fail('sharedBy', 'Please choose who is sharing this story.');
+      if (val('headline').length < 10) return fail('headline', 'Please write your story in one line.');
+      if (storyLength() < MIN_STORY) return fail(parts.filter(function (p) { return !val(p); })[0] || 'before', 'Please tell us a little more: answer at least one of the questions in a few sentences.');
+      if (photoData && !el.consentPhoto.checked) return fail('consentPhoto', 'Please confirm the photo is of you, or that you have permission to share it.');
+      if (val('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(val('email'))) return fail('email', 'Please check your email address, or leave it empty.');
+      if (!el.consentAge.checked) return fail('consentAge', 'Please confirm that you are 18 or older.');
+      if (!el.consentPublish.checked) return fail('consentPublish', 'Please tick the box to agree that we can publish your story.');
+      return true;
+    }
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      if (form.elements._gotcha.value) return; // spam trap
-      var v = function (n) { return (form.elements[n].value || '').trim(); };
-      var name = v('displayName');
+      if (!check()) return;
+      var body = { nameStyle: radio('nameStyle'), sharedBy: radio('sharedBy'), consentAge: true, consentPublish: true, website: el.website.value };
+      saved.forEach(function (n) { body[n] = val(n); });
+      if (photoData) { body.photo = photoData; body.consentPhoto = true; }
 
-      var missing = !name ? form.elements.displayName : !v('relation') ? form.elements.relation : !v('story') ? story : !form.elements.consent.checked ? form.elements.consent : null;
-      if (missing) {
-        show('error', missing === form.elements.consent
-          ? 'Please tick the box to agree that we can publish your story.'
-          : 'Please add the name to show, who you are and your story.');
-        missing.focus();
-        return;
-      }
-
-      var data = new FormData();
-      data.append('_subject', 'Story to review: ' + name);
-      data.append('_template', 'table');
-      data.append('_captcha', 'false');
-      data.append('Name shown on card', name);
-      data.append('Who they are (card tag)', v('relation'));
-      data.append('Care received (photo caption)', v('care') || 'Not given');
-      data.append('Headline', v('headline') || 'Not given');
-      data.append('Story (quote)', v('story'));
-      data.append('Private contact (never published)', v('contact') || 'Not given');
-      data.append('Consent to publish', 'Yes, ticked on ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }));
-      data.append('To approve', 'Forward this email to the website designer, or add the Gmail label "Approved story". Nothing is published until then.');
-      if (/^\S+@\S+\.\S+$/.test(v('contact'))) data.append('email', v('contact'));
-
-      button.disabled = true; button.textContent = 'Sending...';
-      feedback.className = 'form-feedback'; feedback.textContent = '';
-      fetch(FORMSPREE_ENDPOINT, { method: 'POST', body: data, headers: { Accept: 'application/json' } })
-        .then(function (res) { return res.json().catch(function () { return {}; }).then(function (body) { return { ok: res.ok, body: body }; }); })
+      button.disabled = true; button.textContent = photoData ? 'Sending your story and photo...' : 'Sending...';
+      show('', '');
+      fetch('/api/stories', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        .then(function (res) { return res.json().catch(function () { return {}; }).then(function (d) { return { status: res.status, body: d }; }); })
         .then(function (r) {
-          if (!r.ok || String(r.body.success) !== 'true') throw new Error(r.body.message || 'not delivered');
-          form.reset(); updateCount();
-          show('success', 'Thank you, ' + name.replace(/\.+$/, '') + '. Our team will read your story before anything is published, and may contact you first if you left your details.');
+          if (r.status === 200 && r.body.ok) {
+            clearTimeout(draftTimer); // a pending draft save must not bring the sent story back
+            try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+            form.hidden = true;
+            done.hidden = false;
+            done.focus();
+            done.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
+            return;
+          }
+          if (r.body && r.body.error && r.body.error !== 'unavailable') return fail(r.body.field, r.body.error);
+          throw new Error('unavailable');
         })
         .catch(function () {
-          show('error', 'Sorry, your story did not send. Please try again, or WhatsApp it to us on ' + CONTACT_PHONE + '.');
+          show('error', 'Sorry, your story did not send. Your words are saved in this browser, so please try again in a moment, or WhatsApp us on ' + CONTACT_PHONE + '.');
         })
         .then(function () { button.disabled = false; button.textContent = label; });
     });
+  }
+
+  /* ---------- Stories hub (stories.html) ---------- */
+  var HUB_PAGE = 12;
+
+  function initStoriesHub() {
+    var hub = document.querySelector('[data-hub]');
+    if (!hub) return;
+    var wall = hub.querySelector('[data-hub-wall]');
+    var empty = hub.querySelector('[data-hub-empty]');
+    var more = hub.querySelector('[data-hub-more]');
+    var filters = hub.querySelector('[data-hub-filters]');
+    var featuredBox = document.querySelector('[data-hub-featured]');
+    var statsEl = document.querySelector('[data-hub-stats]');
+    var drift = document.querySelector('[data-hub-drift]');
+    var state = { sharedBy: '', recoveredFrom: '', country: '', language: '' };
+    var all = [], featured = null, shown = 0, list = [];
+
+    if (/[?&]missing=1/.test(window.location.search)) {
+      var note = document.querySelector('[data-hub-missing]');
+      if (note) note.hidden = false;
+    }
+
+    function card(s) {
+      var meta = [s.sharedByLabel, s.country].filter(Boolean).map(esc).join(' &middot; ');
+      var by = '<p class="tale-card-by">' + (s.photoUrl ? '' : monogram(s, 'tale-card-avatar')) +
+        '<span><strong>' + esc(s.name) + '</strong>' + (s.milestone ? '<span>' + esc(s.milestone) + '</span>' : '') + '</span>' +
+        (s.verified ? '<span class="tale-check" title="Checked by the Restora team"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg><span class="visually-hidden">Checked by the Restora team</span></span>' : '') + '</p>';
+      return '<article class="tale-card ' + (s.photoUrl ? 'has-photo' : 'no-photo ' + toneOf(s.slug)) + '"' + (s.language === 'sw' ? ' lang="sw"' : '') + '>' +
+        (s.photoUrl ? '<a class="tale-card-media" href="' + storyUrl(s.slug) + '" tabindex="-1" aria-hidden="true"><img src="' + esc(s.photoUrl) + '" alt="" loading="lazy" decoding="async"></a>' : '') +
+        '<div class="tale-card-body"><p class="tale-card-kicker">' + meta + '</p>' +
+        '<h3 class="tale-card-quote"><a href="' + storyUrl(s.slug) + '">&ldquo;' + esc(s.headline) + '&rdquo;</a></h3>' +
+        '<p class="tale-card-excerpt">' + esc(s.excerpt) + '</p>' + by + reactionsHtml(s, true) + '</div></article>';
+    }
+
+    function renderFeatured(s) {
+      featuredBox.innerHTML = '<div class="container hub-featured-inner"' + (s.language === 'sw' ? ' lang="sw"' : '') + '>' +
+        '<div class="hub-featured-media">' + (s.photoUrl ? '<img src="' + esc(s.photoUrl) + '" alt="' + esc(s.photoAlt || 'Photo shared by ' + s.name) + '" decoding="async">' : monogram(s, 'hub-featured-mono')) + '</div>' +
+        '<div class="hub-featured-copy"><p class="hub-label">Story of the week</p>' +
+        '<h2 class="hub-featured-quote">&ldquo;' + esc(s.headline) + '&rdquo;</h2>' +
+        '<p class="hub-featured-excerpt">' + esc(s.excerpt) + '</p>' +
+        '<p class="hub-featured-by"><strong>' + esc(s.name) + '</strong> &middot; ' + esc([s.sharedByLabel, s.country, s.milestone].filter(Boolean).join(' · ')) + '</p>' +
+        '<a class="btn btn-navy" href="' + storyUrl(s.slug) + '">Read ' + (s.name === 'Anonymous' ? 'the full story' : esc(s.name.replace(/\.$/, '')) + '’s story') + '</a>' +
+        reactionsHtml(s, false) + '</div></div>';
+      featuredBox.hidden = false;
+    }
+
+    function renderDrift(stories) {
+      if (!drift || stories.length < 3) return;
+      drift.innerHTML = stories.slice(0, 6).map(function (s, i) {
+        return '<a class="drift-card drift-' + i + '" href="' + storyUrl(s.slug) + '" tabindex="-1"><span class="drift-quote">&ldquo;' + esc(s.headline) + '&rdquo;</span><span class="drift-by">' + esc(s.name) + ', ' + esc(s.country) + '</span></a>';
+      }).join('');
+      drift.closest('.hub-hero').classList.add('has-drift');
+    }
+
+    function options(select, values, allLabel) {
+      select.innerHTML = '<option value="">' + allLabel + '</option>' + values.map(function (v) { return '<option value="' + esc(v[0]) + '">' + esc(v[1]) + '</option>'; }).join('');
+    }
+
+    function setupFilters() {
+      var uniq = function (key, labelKey) {
+        var seen = {}, out = [];
+        all.forEach(function (s) { var k = s[key]; if (k && !seen[k]) { seen[k] = 1; out.push([k, labelKey ? s[labelKey] : k]); } });
+        return out.sort(function (a, b) { return a[1].localeCompare(b[1]); });
+      };
+      var from = filters.querySelector('[data-filter="recoveredFrom"]');
+      var country = filters.querySelector('[data-filter="country"]');
+      var lang = filters.querySelector('[data-filter="language"]');
+      options(from, uniq('recoveredFrom', 'recoveredFromLabel'), 'Any recovery');
+      options(country, uniq('country'), 'All countries');
+      var langs = uniq('language').map(function (l) { return [l[0], l[0] === 'sw' ? 'Kiswahili' : 'English']; });
+      options(lang, langs, 'Any language');
+      lang.closest('.hub-select').hidden = langs.length < 2;
+      from.closest('.hub-select').hidden = uniq('recoveredFrom').length < 2;
+      country.closest('.hub-select').hidden = uniq('country').length < 2;
+      filters.hidden = all.length < 4;
+
+      filters.addEventListener('change', function (e) {
+        var k = e.target.getAttribute('data-filter');
+        if (k) { state[k] = e.target.value; apply(); }
+      });
+      filters.addEventListener('click', function (e) {
+        var chip = e.target.closest('[data-shared-by]');
+        if (!chip) return;
+        state.sharedBy = chip.getAttribute('data-shared-by');
+        filters.querySelectorAll('[data-shared-by]').forEach(function (c) { c.setAttribute('aria-pressed', c === chip ? 'true' : 'false'); });
+        apply();
+      });
+    }
+
+    var io = ('IntersectionObserver' in window && !reduceMotion) ? new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add('is-in'); io.unobserve(en.target); } });
+    }, { rootMargin: '0px 0px -40px 0px' }) : null;
+
+    // Masonry: each card goes into the shortest column, so the newest stories run across the top
+    // and the columns stay even however few stories there are. Rebuilt when the column count changes.
+    var cards = [], cols = [];
+    function colCount() { return Math.max(1, Math.min(3, Math.floor((wall.clientWidth + 24) / 324))); }
+    function place(c) {
+      var target = cols[0];
+      cols.forEach(function (col) { if (col.offsetHeight < target.offsetHeight) target = col; });
+      target.appendChild(c);
+    }
+    function layout() {
+      var n = colCount();
+      wall.innerHTML = ''; cols = [];
+      for (var i = 0; i < n; i++) { var col = document.createElement('div'); col.className = 'hub-col'; wall.appendChild(col); cols.push(col); }
+      cards.forEach(place);
+    }
+    var lastCols = 0;
+    window.addEventListener('resize', function () {
+      if (!cards.length || colCount() === lastCols) return;
+      lastCols = colCount(); layout();
+    });
+
+    function appendPage() {
+      var next = list.slice(shown, shown + HUB_PAGE);
+      var frag = document.createElement('div');
+      frag.innerHTML = next.map(card).join('');
+      if (!cols.length) { lastCols = colCount(); layout(); }
+      Array.prototype.slice.call(frag.children).forEach(function (c) {
+        if (io) { c.classList.add('will-rise'); io.observe(c); }
+        cards.push(c);
+        place(c);
+      });
+      shown += next.length;
+      more.hidden = shown >= list.length;
+    }
+
+    function apply() {
+      var filtering = state.sharedBy || state.recoveredFrom || state.country || state.language;
+      list = all.filter(function (s) {
+        if (!filtering && featured && s.slug === featured.slug) return false; // already shown above
+        return (!state.sharedBy || s.sharedBy === state.sharedBy) && (!state.recoveredFrom || s.recoveredFrom === state.recoveredFrom) &&
+          (!state.country || s.country === state.country) && (!state.language || s.language === state.language);
+      });
+      wall.innerHTML = ''; shown = 0; cards = []; cols = [];
+      empty.hidden = true;
+      if (!list.length && filtering) {
+        wall.innerHTML = '<p class="hub-nomatch">No stories match those choices yet. <button type="button" class="text-link" data-clear>Show all stories</button></p>';
+        more.hidden = true;
+        return;
+      }
+      appendPage();
+    }
+
+    hub.addEventListener('click', function (e) {
+      if (!e.target.closest('[data-clear]')) return;
+      state = { sharedBy: '', recoveredFrom: '', country: '', language: '' };
+      filters.querySelectorAll('select').forEach(function (s) { s.value = ''; });
+      filters.querySelectorAll('[data-shared-by]').forEach(function (c) { c.setAttribute('aria-pressed', c.getAttribute('data-shared-by') === '' ? 'true' : 'false'); });
+      apply();
+    });
+    more.addEventListener('click', appendPage);
+
+    fetch('/api/stories', { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        hub.classList.remove('is-loading');
+        all = (data && data.stories) || [];
+        if (!all.length) { empty.hidden = false; return; }
+        featured = all.filter(function (s) { return s.slug === data.featured; })[0] || null;
+        if (featured) renderFeatured(featured);
+        var st = data.stats;
+        if (statsEl && st && st.stories) {
+          statsEl.textContent = st.stories + (st.stories === 1 ? ' story' : ' stories') + ' shared from ' + st.countries + (st.countries === 1 ? ' country' : ' countries') +
+            (st.reactions ? ', with ' + st.reactions + (st.reactions === 1 ? ' message' : ' messages') + ' of hope and support' : '') + '.';
+          statsEl.hidden = false;
+        }
+        renderDrift(all.filter(function (s) { return !featured || s.slug !== featured.slug; }));
+        setupFilters();
+        apply();
+      })
+      .catch(function () { hub.classList.remove('is-loading'); empty.hidden = false; });
   }
 
   /* ---------- Lenis smooth scroll, wired to GSAP's ticker ---------- */
@@ -399,15 +791,43 @@
 
   // Recovery stories carousel (home). Each card gets its size and position from its distance to the
   // active card; CSS transitions do the motion (see "RECOVERY STORIES" in css/style.css).
+  // The cards in index.html are samples. Once 3 or more stories are approved, the carousel is rebuilt
+  // from /api/stories and shown; until then it stays hidden (the ?preview-stories link shows the samples).
+  var HOME_MIN_STORIES = 3;
+
   function initStories() {
     var root = document.querySelector('[data-stories]');
     if (!root) return;
-    // While the section still holds sample stories it is hidden, except on the preview link (?preview-stories)
     var section = root.closest('.stories');
-    if (section && section.hidden) {
-      if (!/[?&]preview-stories(=|&|$)/.test(window.location.search)) return;
-      section.hidden = false;
+    if (/[?&]preview-stories(=|&|$)/.test(window.location.search) || !window.fetch) {
+      if (section) section.hidden = false;
+      return startCarousel(root);
     }
+    fetch('/api/stories', { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        var list = (data && data.stories) || [];
+        if (list.length < HOME_MIN_STORIES) return;
+        list = list.filter(function (s) { return s.slug === data.featured; }).concat(list.filter(function (s) { return s.slug !== data.featured; })).slice(0, 7);
+        var stage = root.querySelector('.stories-stage');
+        stage.innerHTML = list.map(function (s, i) {
+          return '<article class="story" aria-roledescription="slide" aria-label="' + (i + 1) + ' of ' + list.length + '"' + (s.language === 'sw' ? ' lang="sw"' : '') + '>' +
+            '<figure class="story-media' + (s.photoUrl ? '' : ' is-mono ' + toneOf(s.slug)) + '">' +
+            (s.photoUrl ? '<img src="' + esc(s.photoUrl) + '" alt="" loading="lazy" decoding="async">' : monogram(s, 'story-mono')) +
+            '<figcaption>' + esc(s.country) + '</figcaption></figure>' +
+            '<div class="story-body">' + (s.milestone ? '<p class="story-stat">' + esc(s.milestone) + '</p>' : '') +
+            '<blockquote><p>&ldquo;' + esc(s.headline) + '&rdquo;</p></blockquote>' +
+            '<p class="story-who"><span>' + esc(s.name) + '</span><span>' + esc(s.sharedByLabel) + '</span></p>' +
+            '<a class="story-read" href="' + storyUrl(s.slug) + '">Read the story</a></div></article>';
+        }).join('');
+        if (section) { section.hidden = false; section.removeAttribute('data-preview-only'); }
+        startCarousel(root);
+        if (window.ScrollTrigger) window.ScrollTrigger.refresh();
+      })
+      .catch(function () {});
+  }
+
+  function startCarousel(root) {
     var stage = root.querySelector('.stories-stage');
     var cards = Array.prototype.slice.call(stage.querySelectorAll('.story'));
     var dotsWrap = root.querySelector('.stories-dots');
@@ -611,7 +1031,10 @@
     initConsent();
     initHeader();
     initForms();
-    initReviewForm();
+    initTellForm();
+    initReactions();
+    initShare();
+    initStoriesHub();
     initSmoothScroll();
     initDrawer();
     initStories();   // before initMotion, so a previewed stories section is visible when reveals are measured
