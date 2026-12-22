@@ -51,13 +51,14 @@
   <link rel="preload" href="fonts/CooperLtBT-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/CooperLtBT-Italic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/CooperMdBT-Italic.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" as="image" href="images/hero-meadow-1920.webp" imagesrcset="images/hero-meadow-1080.webp 1080w, images/hero-meadow-1920.webp 1920w" imagesizes="(max-width: 700px) 277vw, (max-width: 1100px) 161vw, 123vw" fetchpriority="high">
-  <link rel="stylesheet" href="css/style.css?v=20261128">
+  <link rel="preload" as="image" href="images/hero-hill-1920.webp" media="(max-width: 700px)" fetchpriority="high">
+  <link rel="preload" as="image" href="images/hero-hill-1920.webp" imagesrcset="images/hero-hill-1920.webp 1920w, images/hero-hill-2880.webp 2880w, images/hero-hill-3840.webp 3840w" imagesizes="(max-width: 1100px) 161vw, 123vw" media="(min-width: 701px)" fetchpriority="high">
+  <link rel="stylesheet" href="css/style.css?v=20261222">
   <script>document.documentElement.classList.add('js');setTimeout(function(){if(!window.__animReady)document.documentElement.classList.add('reveal-off')},4000);</script>
   <script src="js/vendor/gsap.min.js" defer></script>
   <script src="js/vendor/ScrollTrigger.min.js" defer></script>
   <script src="js/vendor/lenis.min.js" defer></script>
-  <script src="js/main.js?v=20261128" defer></script>
+  <script src="js/main.js?v=20261222" defer></script>
 </head>
 <body>
   <a href="#main" class="skip-link">Skip to main content</a>
@@ -114,16 +115,37 @@
       <div class="hc-layer hc-grid" aria-hidden="true"></div>
       <div class="hc-layer hc-glow" aria-hidden="true"></div>
       <div class="hc-layer hc-meadow hc-rise" aria-hidden="true">
-        <img src="images/hero-meadow-1920.webp" srcset="images/hero-meadow-1080.webp 1080w, images/hero-meadow-1920.webp 1920w" sizes="(max-width: 700px) 277vw, (max-width: 1100px) 161vw, 123vw" alt="" width="1920" height="960" fetchpriority="high" decoding="async">
+        <picture>
+          <source media="(max-width: 700px)" srcset="images/hero-hill-1920.webp" width="1920" height="960">
+          <img src="images/hero-hill-1920.webp" srcset="images/hero-hill-1920.webp 1920w, images/hero-hill-2880.webp 2880w, images/hero-hill-3840.webp 3840w" sizes="(max-width: 1100px) 161vw, 123vw" alt="" width="1920" height="960" fetchpriority="high" decoding="async">
+        </picture>
       </div>
       <div class="hc-layer hc-haze" aria-hidden="true"></div>
       <div class="hc-copy">
         <h1 id="heroTitle"><span>A calm place</span> <span>to <em>begin again</em></span></h1>
         <p class="hc-tagline">Restoring lives rebuilding futures</p>
       </div>
-      <img class="hc-layer hc-bfly hc-bfly--1 hc-rise" src="images/hero-butterflies-960.webp" srcset="images/hero-butterflies-600.webp 600w, images/hero-butterflies-960.webp 960w" sizes="(max-width: 700px) 47vw, 31vw" alt="" width="960" height="515" decoding="async" aria-hidden="true">
-      <img class="hc-layer hc-bfly hc-bfly--2 hc-rise" src="images/hero-butterflies-960.webp" srcset="images/hero-butterflies-600.webp 600w, images/hero-butterflies-960.webp 960w" sizes="(max-width: 700px) 47vw, 31vw" alt="" width="960" height="515" decoding="async" aria-hidden="true">
-      <img class="hc-layer hc-bfly hc-bfly--3 hc-rise" src="images/hero-butterflies-960.webp" srcset="images/hero-butterflies-600.webp 600w, images/hero-butterflies-960.webp 960w" sizes="(max-width: 700px) 47vw, 31vw" alt="" width="960" height="515" decoding="async" aria-hidden="true">
+      <div class="hc-layer hc-bfly hc-bfly--1 hc-rise" aria-hidden="true">
+        <img src="images/hero-butterfly-a.webp" srcset="images/hero-butterfly-a.webp 1x, images/hero-butterfly-a@2x.webp 2x" alt="" width="238" height="181" decoding="async" style="--l:73.85%;--t:2.33%;--sw:24.79%;--z:0.8">
+        <img src="images/hero-butterfly-b.webp" srcset="images/hero-butterfly-b.webp 1x, images/hero-butterfly-b@2x.webp 2x" alt="" width="134" height="141" decoding="async" style="--l:25.52%;--t:27.38%;--sw:13.96%;--z:0.35">
+        <img src="images/hero-butterfly-c.webp" srcset="images/hero-butterfly-c.webp 1x, images/hero-butterfly-c@2x.webp 2x" alt="" width="266" height="232" decoding="async" style="--l:46.04%;--t:29.32%;--sw:27.71%;--z:1">
+        <img src="images/hero-butterfly-d.webp" srcset="images/hero-butterfly-d.webp 1x, images/hero-butterfly-d@2x.webp 2x" alt="" width="190" height="223" decoding="async" style="--l:1.25%;--t:41.75%;--sw:19.79%;--z:0.6">
+        <img src="images/hero-butterfly-e.webp" srcset="images/hero-butterfly-e.webp 1x, images/hero-butterfly-e@2x.webp 2x" alt="" width="119" height="157" decoding="async" style="--l:25.94%;--t:66.99%;--sw:12.40%;--z:0.25">
+      </div>
+      <div class="hc-layer hc-bfly hc-bfly--2 hc-rise" aria-hidden="true">
+        <img src="images/hero-butterfly-a.webp" srcset="images/hero-butterfly-a.webp 1x, images/hero-butterfly-a@2x.webp 2x" alt="" width="238" height="181" decoding="async" style="--l:73.85%;--t:2.33%;--sw:24.79%;--z:0.8">
+        <img src="images/hero-butterfly-b.webp" srcset="images/hero-butterfly-b.webp 1x, images/hero-butterfly-b@2x.webp 2x" alt="" width="134" height="141" decoding="async" style="--l:25.52%;--t:27.38%;--sw:13.96%;--z:0.35">
+        <img src="images/hero-butterfly-c.webp" srcset="images/hero-butterfly-c.webp 1x, images/hero-butterfly-c@2x.webp 2x" alt="" width="266" height="232" decoding="async" style="--l:46.04%;--t:29.32%;--sw:27.71%;--z:1">
+        <img src="images/hero-butterfly-d.webp" srcset="images/hero-butterfly-d.webp 1x, images/hero-butterfly-d@2x.webp 2x" alt="" width="190" height="223" decoding="async" style="--l:1.25%;--t:41.75%;--sw:19.79%;--z:0.6">
+        <img src="images/hero-butterfly-e.webp" srcset="images/hero-butterfly-e.webp 1x, images/hero-butterfly-e@2x.webp 2x" alt="" width="119" height="157" decoding="async" style="--l:25.94%;--t:66.99%;--sw:12.40%;--z:0.25">
+      </div>
+      <div class="hc-layer hc-bfly hc-bfly--3 hc-rise" aria-hidden="true">
+        <img src="images/hero-butterfly-a.webp" srcset="images/hero-butterfly-a.webp 1x, images/hero-butterfly-a@2x.webp 2x" alt="" width="238" height="181" decoding="async" style="--l:73.85%;--t:2.33%;--sw:24.79%;--z:0.8">
+        <img src="images/hero-butterfly-b.webp" srcset="images/hero-butterfly-b.webp 1x, images/hero-butterfly-b@2x.webp 2x" alt="" width="134" height="141" decoding="async" style="--l:25.52%;--t:27.38%;--sw:13.96%;--z:0.35">
+        <img src="images/hero-butterfly-c.webp" srcset="images/hero-butterfly-c.webp 1x, images/hero-butterfly-c@2x.webp 2x" alt="" width="266" height="232" decoding="async" style="--l:46.04%;--t:29.32%;--sw:27.71%;--z:1">
+        <img src="images/hero-butterfly-d.webp" srcset="images/hero-butterfly-d.webp 1x, images/hero-butterfly-d@2x.webp 2x" alt="" width="190" height="223" decoding="async" style="--l:1.25%;--t:41.75%;--sw:19.79%;--z:0.6">
+        <img src="images/hero-butterfly-e.webp" srcset="images/hero-butterfly-e.webp 1x, images/hero-butterfly-e@2x.webp 2x" alt="" width="119" height="157" decoding="async" style="--l:25.94%;--t:66.99%;--sw:12.40%;--z:0.25">
+      </div>
     </section>
 
     <section class="trust" aria-label="At a glance">

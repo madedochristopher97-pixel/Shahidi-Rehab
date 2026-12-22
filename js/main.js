@@ -258,6 +258,40 @@
     setTimeout(play, 2500);
   }
 
+  /* ---------- Home hero depth: the hill and butterflies shift with the pointer, and with scroll on every screen ----------
+     Only moves in answer to the visitor; the loop stops as soon as everything has settled. */
+  function initHeroDepth() {
+    var hero = document.querySelector('.hero-calm');
+    if (!hero || reduceMotion) return;
+    var now = { mx: 0, my: 0, sy: 0 }, goal = { mx: 0, my: 0, sy: 0 }, running = false;
+    function step() {
+      var moving = false;
+      Object.keys(now).forEach(function (k) {
+        var gap = goal[k] - now[k];
+        if (Math.abs(gap) > 0.001) { now[k] += gap * 0.09; moving = true; } else now[k] = goal[k];
+        hero.style.setProperty('--' + k, now[k].toFixed(4));
+      });
+      running = moving;
+      if (moving) requestAnimationFrame(step);
+    }
+    function wake() { if (!running) { running = true; requestAnimationFrame(step); } }
+    if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+      hero.addEventListener('pointermove', function (e) {
+        var r = hero.getBoundingClientRect();
+        goal.mx = (e.clientX - r.left) / r.width * 2 - 1;
+        goal.my = (e.clientY - r.top) / r.height * 2 - 1;
+        wake();
+      });
+      hero.addEventListener('pointerleave', function () { goal.mx = 0; goal.my = 0; wake(); });
+    }
+    window.addEventListener('scroll', function () {
+      var s = Math.min(1, Math.max(0, window.scrollY / hero.offsetHeight));
+      if (s === goal.sy) return;
+      goal.sy = s;
+      wake();
+    }, { passive: true });
+  }
+
   /* ---------- Facility gallery: open a photo full size ---------- */
   function initGallery() {
     var tiles = document.querySelectorAll('.g-item, .gallery-lead');
@@ -617,6 +651,7 @@
     initStories();   // before initMotion, so a previewed stories section is visible when reveals are measured
     initMotion();
     initHeroRise();
+    initHeroDepth();
     initGallery();
     initVisitorCounter();
   }
