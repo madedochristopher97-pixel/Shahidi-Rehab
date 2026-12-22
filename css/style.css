@@ -265,6 +265,7 @@ ul, ol { list-style: none; }
 .hero-calm {
   --u: calc(100vw / 1440);
   --rise: 358;
+  --mx: 0; --my: 0; --sy: 0; /* pointer (-1 to 1) and scroll (0 to 1), eased in js/main.js initHeroDepth() */
   position: relative; isolation: isolate; overflow: hidden;
   height: calc(1024 * var(--u)); min-height: 600px;
   background: #d2f4f1;
@@ -291,7 +292,9 @@ ul, ol { list-style: none; }
 .hc-meadow img {
   position: absolute; left: 50%; top: 50%; max-width: none;
   width: calc(1769.562 * var(--u)); height: calc(885.043 * var(--u));
-  transform: translate(-50%, -50%) rotate(-5.796deg);
+  /* The hill turns like solid ground: hinged near its foot, so the crest and the closest flowers move by different amounts */
+  transform-origin: 50% 82%;
+  transform: translate(-50%, calc(-50% + var(--sy) * 70 * var(--u))) perspective(calc(1500 * var(--u))) rotateX(calc(var(--my) * -3.2deg)) rotateY(calc(var(--mx) * 2.6deg)) translate(calc(28.6 * var(--u)), calc(-1.45 * var(--u))) rotate(-5.796deg);
 }
 /* White haze along the bottom edge (Figma: 1903 x 575 ellipse, Gaussian blur) */
 .hc-haze {
@@ -313,14 +316,22 @@ ul, ol { list-style: none; }
   max-width: none; margin-top: 0.15em; font-family: var(--font-head); font-style: italic;
   font-size: max(1.125rem, calc(27 * var(--u))); line-height: 1.3; color: #000;
 }
-/* The same butterfly flight, used three times */
+/* The same flight of five butterflies, used three times. Each one hangs at its own depth (--z): near ones are
+   bigger, move further and turn more. --near scales a whole flight. */
 .hc-bfly {
-  z-index: 5; width: calc(var(--w) * var(--u)); height: auto; max-width: none;
+  z-index: 5; width: calc(var(--w) * var(--u)); aspect-ratio: 960 / 515; max-width: none; perspective: calc(700 * var(--u));
   left: calc(50% + (var(--x) - 720) * var(--u)); bottom: calc(var(--b) * var(--u));
 }
-.hc-bfly--1 { --x: -14; --b: 329.27; --w: 311; }
-.hc-bfly--2 { --x: 801; --b: 287.27; --w: 311; }
-.hc-bfly--3 { --x: 1190; --b: 460.27; --w: 449; }
+.hc-bfly img {
+  position: absolute; left: var(--l); top: var(--t); width: var(--sw); height: auto; max-width: none;
+  --go: calc(var(--z) * var(--near) * var(--u));
+  transform: translate3d(calc(var(--mx) * -34 * var(--go)), calc(var(--my) * -22 * var(--go) - var(--sy) * 150 * var(--go)), 0) rotateY(calc(var(--mx) * 26deg * var(--z))) rotateX(calc(var(--my) * -16deg * var(--z)));
+}
+.hc-bfly--1 { --x: -14; --b: 329.27; --w: 311; --near: 0.8; }
+.hc-bfly--2 { --x: 801; --b: 287.27; --w: 311; --near: 1; }
+/* This flight is over the grass, so it casts a shadow on it; the higher the butterfly, the lower and softer the shadow */
+.hc-bfly--2 img { filter: drop-shadow(calc(-10 * var(--z) * var(--u)) calc((14 + 26 * var(--z)) * var(--u)) calc((2 + 5 * var(--z)) * var(--u)) rgba(8, 34, 12, 0.5)); }
+.hc-bfly--3 { --x: 1190; --b: 460.27; --w: 449; --near: 1.6; }
 
 @keyframes hc-rise {
   from { translate: 0 calc(var(--rise) * var(--u)); }
@@ -1133,7 +1144,7 @@ a.contact-row:hover .val { color: var(--green-dark); }
 }
 .header-float.is-solid .header-inner { height: 64px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 10px 30px -18px rgba(0, 34, 59, 0.45); }
 
-.site-header.over-hero.header-float:not(.is-solid) .menu-toggle { color: #000; border-color: rgba(0, 0, 0, 0.3); background: rgba(255, 255, 255, 0.35); }
+.site-header.over-hero.header-calm:not(.is-solid) .menu-toggle { color: #000; border-color: rgba(0, 0, 0, 0.3); background: rgba(255, 255, 255, 0.35); }
 
 /* Hero: take a seat and write */
 .tell-us {
