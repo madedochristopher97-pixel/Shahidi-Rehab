@@ -1,14 +1,15 @@
 {
   "redirects": [
     { "source": "/blog.html", "destination": "/stories", "permanent": true },
-    { "source": "/blog", "destination": "/stories", "permanent": true }
+    { "source": "/blog", "destination": "/stories", "permanent": true },
+    { "source": "/share", "destination": "/stories?write=1", "permanent": false },
+    { "source": "/share-your-story.html", "destination": "/stories?write=1", "permanent": true }
   ],
   "rewrites": [
-    { "source": "/share", "destination": "/share-your-story.html" },
     { "source": "/stories", "destination": "/stories.html" },
     { "source": "/stories/:slug", "destination": "/api/story?slug=:slug" }
   ],
   "functions": {
-    "api/story.js": { "includeFiles": "templates/**" }
+    "api/story.js": { "includeFiles": "stories.html" }
   }
 }

@@ -4,7 +4,7 @@
 
 const crypto = require('crypto');
 
-const MAX_BODY = 6 * 1024 * 1024;
+const MAX_BODY = 200 * 1024; // a full story is about 10,000 characters
 
 function send(res, status, body, headers) {
   res.statusCode = status;
