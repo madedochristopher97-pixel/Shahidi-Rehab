@@ -1,7 +1,6 @@
 User-agent: *
 Allow: /
 Disallow: /api/
-Disallow: /templates/
 
 # AI & Answer Engine Crawlers (AEO)
 User-agent: GPTBot

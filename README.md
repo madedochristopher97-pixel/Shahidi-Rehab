@@ -28,15 +28,15 @@ Open http://localhost:5173. This small server (no packages needed) copies what V
 
 ```
 index.html, about.html, programs.html, admissions.html, sitemap.xml, robots.txt,
-resources.html (families, with "Guides from our team"), stories.html,
-share-your-story.html, contact.html, privacy.html, terms.html
+resources.html (families, with "Guides from our team"), stories.html, contact.html, privacy.html, terms.html
 api/               Vercel functions (stories, review, remove, react, story, visitors)
 api/_lib/          Shared code for the functions (not routes)
-templates/         story.html, the page each story is rendered into
+data/              paintings.json, the paintings a storyteller can choose from
 supabase/          schema.sql for the stories database
 scripts/           dev-server.js for local testing
 css/style.css      Design tokens and all components
 js/main.js         Header, drawer, forms, Lenis, GSAP
+js/stories.js      The Stories page: ring, reader and write pop-up
 js/vendor/         Lenis, GSAP, ScrollTrigger (self-hosted)
 fonts/             Cooper BT (headlines) + Plus Jakarta Sans (body); woff2 in use, ttf originals kept
 images/            Optimised webp photos, logo + icon SVGs
@@ -64,24 +64,33 @@ The form checks FormSubmit's `success` flag, not just the HTTP status, because F
 
 ## Recovery stories
 
-`stories.html` (served at **/stories**) is the stories hub, built from the Figma frame `41:2`. The write bar in the hero opens the share form with the visitor's words already in it. Below it is a ring of 12 paintings to hover (a row to swipe on phones and tablets): approved stories fill them newest first, and any painting without a story holds a question or promise from the share form. Under that come a Story of the week and a wall of every approved story with filters and reactions ("This gave me hope", "Me too", "Sending strength"), both hidden until there are stories. `/stories?preview-stories` shows the layout with labelled samples. Each story has its own page at **/stories/<slug>** with share buttons and its own link preview. **/share** is the short link to send to groups; it opens `share-your-story.html` with its own preview image (`images/og-share.jpg`). The old `blog.html` redirects to /stories, and the three articles are now "Guides from our team" on the Families page (`resources.html#guides`).
+`stories.html` (served at **/stories**) is the only stories page: people read there and write there.
+
+- **Reading.** On wide screens, ten paintings travel slowly around a ring. Resting on one stops the ring and opens the start of that story in the middle; a click opens the whole story full screen. On phones and tablets the stories are large cards to swipe. Until there are ten approved stories, the other paintings hold a question or a promise. In the reader, arrows, the arrow keys or a sideways swipe go to the next story. The ring has a pause button and stays still for people who prefer reduced motion.
+- **Writing.** "Write your story" opens a pop-up with one question at a time, sentence starters, and a painting to choose in place of a photo. No name, country or photo is asked for. **/share** (the short link for groups), `/stories#write` and the old `/share-your-story.html` all open it.
+- **/stories/<slug>** is the same page with that story already open, and with its own link preview.
+- `/stories?preview-stories` shows the layout with labelled samples.
+
+### Adding a painting
+
+Save it twice in `images/` as `stories-<id>-320.webp` (320 px wide) and `stories-<id>-560.webp` (560 px wide), portrait, about 9:16. Then add a line with the same `<id>`, a name and a description to `data/paintings.json`. It appears in the pop-up straight away. Do not remove a painting that a published story uses: the story would fall back to the first one in the list.
 
 The home page carousel fills itself from the newest approved stories once there are **3 or more**; until then it stays hidden. `?preview-stories` on the home page still shows the old samples.
 
 ### How a story gets published
 
-1. Someone fills in the form at /share. They choose how their name appears (first name and initial, first name only, initials, or anonymous) and can add a photo. A face is never required.
+1. Someone writes in the pop-up and sends it. They are shown a private link that removes the story, once, so they do not need to leave an email.
 2. The team gets an email at restoracentreforrecovery@gmail.com, **"New story to review"**, with a **Review this story** button. Nothing is published automatically.
-3. The review page shows the whole story. Tick **Checked by the Restora team** if you have spoken to the person or know them, then choose **Approve and publish**, **Publish as Story of the week**, or **Decline**. Declining deletes the photo and the person's contact details.
-4. On approval the storyteller gets a "Your story is live" email with the link, a WhatsApp share button and a private **remove my story** link. The same review link lets the team take the story down or make it Story of the week later.
+3. The review page shows the whole story. Check that it names nobody, tick **Checked by the Restora team** if you have spoken to the person or know them, then choose **Approve and publish**, **Publish as Story of the week**, or **Decline**. Declining deletes the person's email address, if they left one.
+4. On approval, a storyteller who left an email gets a "Your story is live" email with the link, a WhatsApp share button and a private **remove my story** link. The same review link lets the team take the story down or make it Story of the week later.
 
 The review and remove links are signed, so only someone with the email can use them, and they only act when a button is pressed (email apps that open links automatically cannot approve or delete anything).
 
-Photos are resized in the visitor's browser, which also drops location and camera data, and the server strips that data again. Limits: 3 stories per hour from one internet connection, a hidden spam-trap field, and reactions counted once per person.
+Limits: 3 stories per hour from one internet connection, a hidden spam-trap field, and reactions counted once per person.
 
 ### One-time setup
 
-1. **Supabase** (database and photo storage): done. The project is **restora-stories** (`gkwrkxmknhhfjqcpgxzd`, Frankfurt), with the tables and the `story-photos` bucket already in place. To rebuild it elsewhere, create a project at [supabase.com](https://supabase.com), open **SQL Editor**, paste all of `supabase/schema.sql` and run it.
+1. **Supabase** (database): done. The project is **restora-stories** (`gkwrkxmknhhfjqcpgxzd`, Frankfurt). To rebuild it elsewhere, or to bring an older copy up to date, open **SQL Editor** in the project, paste all of `supabase/schema.sql` and run it.
 2. In Supabase **Project Settings → API keys**, copy the **Project URL** and a **secret** key (`sb_secret_...`; the older `service_role` key also works). The secret key must never go in the browser or in git.
 3. **Resend** (emails): create an account at [resend.com](https://resend.com), add the domain `restorarehabcenter.com`, and add the DNS records it shows in **Vercel → Domains → restorarehabcenter.com → DNS records**. Once it says Verified, create an API key.
 4. **Vercel → Settings → Environment Variables**, for Production and Preview:
@@ -98,9 +107,9 @@ Photos are resized in the visitor's browser, which also drops location and camer
 
 5. Redeploy, then send a test story from the preview link and approve it from the email.
 
-If Supabase is not set up, the hub's paintings keep their questions and promises, the home carousel stays hidden, and the form tells visitors to send their story on WhatsApp instead. If Resend is not set up, stories are still saved but no email is sent (Vercel's logs say so).
+If Supabase is not set up, the paintings keep their questions and promises, the home carousel stays hidden, and the form tells visitors to send their story on WhatsApp instead. If Resend is not set up, stories are still saved but no email is sent (Vercel's logs say so).
 
-To delete a story by hand, delete its row in Supabase **Table Editor → stories** and its photo in **Storage → story-photos**.
+To delete a story by hand, delete its row in Supabase **Table Editor → stories**.
 
 ## Email
 

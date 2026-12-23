@@ -16,29 +16,34 @@ create table if not exists public.stories (
   featured_at        timestamptz,            -- latest featured story is "Story of the week"
   verified           boolean not null default false, -- the team has spoken with this person
 
-  -- shown on the site
-  display_name       text not null,          -- built from the name choice, e.g. "Wanjiru K." or "Anonymous"
+  -- shown on the site. Stories are anonymous: there is no name, country or photo to store
   shared_by          text not null check (shared_by in ('recovery', 'family', 'friend', 'professional')),
-  recovered_from     text check (recovered_from in ('alcohol', 'drugs', 'alcohol-drugs', 'other')),
-  country            text not null,
   language           text not null default 'en' check (language in ('en', 'sw')),
-  milestone          text,
-  headline           text not null,          -- "your story in one line", used as the pull quote
+  headline           text not null,          -- "your story in one line", used as the title
+  painting           text not null default 'red-boat', -- an id from data/paintings.json
   part_before        text,                   -- Where were you?
   part_turning       text,                   -- What was the turning point?
   part_now           text,                   -- Where are you now?
   part_advice        text,                   -- What would you tell someone on day one?
-  photo_path         text,                   -- object path in the story-photos bucket
-  photo_alt          text,
   reactions_hope     integer not null default 0,
   reactions_metoo    integer not null default 0,
   reactions_strength integer not null default 0,
 
   -- private, never sent to the public site
-  full_name          text,
   email              text,
   ip_hash            text
 );
+
+-- Moves a table made by the first version (which had names, countries and photos) to this one
+alter table public.stories
+  add column if not exists painting text not null default 'red-boat',
+  drop column if exists display_name,
+  drop column if exists full_name,
+  drop column if exists country,
+  drop column if exists recovered_from,
+  drop column if exists milestone,
+  drop column if exists photo_path,
+  drop column if exists photo_alt;
 
 create index if not exists stories_status_published_idx on public.stories (status, published_at desc);
 create index if not exists stories_ip_recent_idx on public.stories (ip_hash, created_at desc);
@@ -87,8 +92,3 @@ end;
 $$;
 
 revoke all on function public.add_story_reaction(uuid, text, text) from public, anon, authenticated;
-
--- Photos: public bucket so the site can show them; object names are random, uploads only via the server.
-insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('story-photos', 'story-photos', true, 3145728, array['image/jpeg'])
-on conflict (id) do nothing;

@@ -1,0 +1,10 @@
+[
+  { "id": "red-boat", "name": "Red boat", "alt": "Painting of a small red boat on dark water below round green trees" },
+  { "id": "gold-field", "name": "Gold field", "alt": "Painting of a person sitting in a gold field under a deep blue sky" },
+  { "id": "pink-bloom", "name": "Pink bloom", "alt": "Soft pink flowers against a blue evening sky" },
+  { "id": "long-shadow", "name": "Long shadow", "alt": "Painting of a person lit in orange, facing their own shadow" },
+  { "id": "orange-bay", "name": "Orange bay", "alt": "Painting of birds over blue water under an orange sky" },
+  { "id": "green-hill", "name": "Green hill", "alt": "Painting of a small figure walking on a steep green hill" },
+  { "id": "shore", "name": "Shore", "alt": "Painting of a person on a green shore as white birds fly over the water" },
+  { "id": "dusk-field", "name": "Dusk field", "alt": "Painting of a person sitting in yellow flowers at dusk" }
+]

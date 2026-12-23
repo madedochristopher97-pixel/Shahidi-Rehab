@@ -6,7 +6,7 @@
  *
  *   node scripts/dev-server.js            -> http://localhost:5173
  *
- * Without Supabase settings, stories are kept in .dev-data/ (a JSON file and a photos folder) and
+ * Without Supabase settings, stories are kept in .dev-data/ (a JSON file) and
  * emails are saved to .dev-data/outbox/ instead of being sent. Real settings can go in .env.local.
  */
 
@@ -81,15 +81,10 @@ const server = http.createServer(async (req, res) => {
       return await require(file)(req, res);
     }
 
-    let filePath;
-    if (pathname.startsWith('/dev-uploads/') && process.env.STORIES_DEV_DIR) {
-      filePath = path.join(process.env.STORIES_DEV_DIR, path.normalize(pathname.slice('/dev-uploads/'.length)).replace(/^(\.\.[/\\])+/, ''));
-    } else {
-      filePath = path.join(ROOT, path.normalize(pathname).replace(/^(\.\.[/\\])+/, ''));
-      if (pathname.endsWith('/')) filePath = path.join(filePath, 'index.html');
-    }
-    if (!filePath.startsWith(ROOT) && !(process.env.STORIES_DEV_DIR && filePath.startsWith(process.env.STORIES_DEV_DIR))) { res.writeHead(403); return res.end(); }
-    if (/[\\/](\.git|\.env|\.dev-data[\\/]stories\.json)/.test(filePath)) { res.writeHead(404); return res.end(); }
+    let filePath = path.join(ROOT, path.normalize(pathname).replace(/^(\.\.[/\\])+/, ''));
+    if (pathname.endsWith('/')) filePath = path.join(filePath, 'index.html');
+    if (!filePath.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+    if (/[\\/](\.git|\.env|\.dev-data)/.test(filePath)) { res.writeHead(404); return res.end(); }
     fs.stat(filePath, (err, st) => {
       if (err || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found'); }
       res.writeHead(200, { 'Content-Type': TYPES[path.extname(filePath).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' });

@@ -1,22 +1,18 @@
 'use strict';
 
-// Where stories live. Production: Supabase (Postgres via its REST API, photos in Storage), called
+// Where stories live. Production: Supabase (Postgres via its REST API), called
 // with plain fetch so the site needs no npm packages. Local preview: a JSON file in STORIES_DEV_DIR.
 
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
-const BUCKET = 'story-photos';
 const PUBLIC_COLUMNS = [
-  'id', 'slug', 'status', 'created_at', 'published_at', 'featured_at', 'verified', 'display_name', 'shared_by',
-  'recovered_from', 'country', 'language', 'milestone', 'headline', 'part_before', 'part_turning', 'part_now',
-  'part_advice', 'photo_path', 'photo_alt', 'reactions_hope', 'reactions_metoo', 'reactions_strength',
+  'id', 'slug', 'status', 'published_at', 'featured_at', 'verified', 'shared_by', 'language', 'headline', 'painting',
+  'part_before', 'part_turning', 'part_now', 'part_advice', 'reactions_hope', 'reactions_metoo', 'reactions_strength',
 ].join(',');
 
 class NotConfigured extends Error {}
-
-function newPhotoName() { return crypto.randomBytes(16).toString('hex') + '.jpg'; }
 
 /* ---------------- Supabase ---------------- */
 
@@ -40,7 +36,6 @@ function supabaseStore(url, key) {
   const enc = encodeURIComponent;
   return {
     kind: 'supabase',
-    photoUrl: (p) => base + '/storage/v1/object/public/' + BUCKET + '/' + p,
     async insert(row) {
       const rows = await rest('POST', 'stories', row, { Prefer: 'return=representation' });
       return rows[0];
@@ -71,20 +66,6 @@ function supabaseStore(url, key) {
     async react(id, kind, voter) {
       return rest('POST', 'rpc/add_story_reaction', { p_story: id, p_kind: kind, p_voter: voter });
     },
-    async putPhoto(bytes) {
-      const name = new Date().toISOString().slice(0, 7) + '/' + newPhotoName();
-      const res = await fetch(base + '/storage/v1/object/' + BUCKET + '/' + name, {
-        method: 'POST',
-        headers: Object.assign({ 'Content-Type': 'image/jpeg', 'x-upsert': 'false', 'Cache-Control': 'max-age=31536000' }, auth),
-        body: bytes,
-      });
-      if (!res.ok) throw new Error('Supabase photo upload failed: HTTP ' + res.status + ' ' + (await res.text()).slice(0, 300));
-      return name;
-    },
-    async deletePhoto(p) {
-      const res = await fetch(base + '/storage/v1/object/' + BUCKET + '/' + p, { method: 'DELETE', headers: auth });
-      if (!res.ok && res.status !== 404) throw new Error('Supabase photo delete failed: HTTP ' + res.status);
-    },
   };
 }
 
@@ -92,19 +73,17 @@ function supabaseStore(url, key) {
 
 function fileStore(dir) {
   const dbFile = path.join(dir, 'stories.json');
-  const photoDir = path.join(dir, 'photos');
-  fs.mkdirSync(photoDir, { recursive: true });
+  fs.mkdirSync(dir, { recursive: true });
   const load = () => (fs.existsSync(dbFile) ? JSON.parse(fs.readFileSync(dbFile, 'utf8')) : { stories: [], reactions: [] });
   const save = (db) => fs.writeFileSync(dbFile, JSON.stringify(db, null, 2));
 
   return {
     kind: 'file',
-    photoUrl: (p) => '/dev-uploads/photos/' + p,
     async insert(row) {
       const db = load();
       const full = Object.assign({
         id: crypto.randomUUID(), created_at: new Date().toISOString(), published_at: null, featured_at: null,
-        verified: false, photo_path: null, reactions_hope: 0, reactions_metoo: 0, reactions_strength: 0,
+        verified: false, reactions_hope: 0, reactions_metoo: 0, reactions_strength: 0,
       }, row);
       db.stories.push(full);
       save(db);
@@ -144,15 +123,6 @@ function fileStore(dir) {
         save(db);
       }
       return s[col];
-    },
-    async putPhoto(bytes) {
-      const name = newPhotoName();
-      fs.writeFileSync(path.join(photoDir, name), bytes);
-      return name;
-    },
-    async deletePhoto(p) {
-      const f = path.join(photoDir, path.basename(p));
-      if (fs.existsSync(f)) fs.unlinkSync(f);
     },
   };
 }

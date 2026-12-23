@@ -1,15 +1,16 @@
 'use strict';
 
 /**
- * GET  /api/stories  -> { stories, featured, stats }   published stories for the hub and the home carousel
- * POST /api/stories  -> { ok: true }                    a new story from the Share your story form
+ * GET  /api/stories             -> { stories }          every published story, without its full text
+ * GET  /api/stories?slug=<slug> -> { story }            one published story, with its full text
+ * POST /api/stories             -> { ok, removeUrl }    a new story from the "Write your story" pop-up
  *
  * New stories are saved as "pending" and the team gets an email with a link to review them
  * (api/review.js). Nothing appears on the site until someone approves it there.
  */
 
-const { json, methodNotAllowed, readBody, clientIp, siteOrigin, hashOf, escapeHtml, links } = require('./_lib/http');
-const { validateSubmission, toPublic, ValidationError, SHARED_BY, RECOVERED_FROM, LANGUAGES, PARTS } = require('./_lib/model');
+const { json, methodNotAllowed, readBody, query, clientIp, siteOrigin, hashOf, escapeHtml, links } = require('./_lib/http');
+const { validateSubmission, toPublic, partsOf, painting, ValidationError, SHARED_BY, LANGUAGES } = require('./_lib/model');
 const { getStore, NotConfigured } = require('./_lib/store');
 const mail = require('./_lib/mail');
 
@@ -22,7 +23,7 @@ module.exports = async function handler(req, res) {
     return methodNotAllowed(res, ['GET', 'HEAD', 'POST']);
   } catch (err) {
     if (err instanceof ValidationError) return json(res, 400, { error: err.message, field: err.field });
-    if (err.status === 413) return json(res, 413, { error: 'That is too large to send. Please choose a smaller photo.' });
+    if (err.status === 413) return json(res, 413, { error: 'That is too long to send. Please shorten it a little.' });
     if (err.status === 400) return json(res, 400, { error: 'Something was wrong with the form. Please try again.' });
     console.error('[api/stories]', err && err.message ? err.message : err);
     const status = err instanceof NotConfigured ? 503 : 500;
@@ -32,22 +33,23 @@ module.exports = async function handler(req, res) {
 
 async function list(req, res) {
   const store = getStore();
+  // Vercel's edge keeps a copy for a minute; browsers always check again, so a removed story
+  // disappears for visitors as soon as the edge copy expires.
+  const cache = 'public, max-age=0, must-revalidate';
+  res.setHeader('Vercel-CDN-Cache-Control', 'max-age=60, stale-while-revalidate=600');
+
+  const slug = query(req).slug;
+  if (slug !== undefined) {
+    const row = /^[a-z0-9-]{3,60}$/.test(slug) ? await store.getPublishedBySlug(slug) : null;
+    return row ? json(res, 200, { story: toPublic(row, { full: true }) }, cache) : json(res, 404, { error: 'not found' }, cache);
+  }
+
+  // The latest "Story of the week" leads, then the newest
   const rows = await store.listPublished(500);
   let featured = null;
   rows.forEach((r) => { if (r.featured_at && (!featured || r.featured_at > featured.featured_at)) featured = r; });
-
-  const stories = rows.map((r) => toPublic(r, store.photoUrl, { featured: featured && r.id === featured.id }));
-  const countries = new Set(rows.map((r) => r.country.trim().toLowerCase()));
-  const reactions = stories.reduce((n, s) => n + s.reactions.hope + s.reactions.metoo + s.reactions.strength, 0);
-
-  // Vercel's edge keeps a copy for a minute; browsers always check again, so a removed story
-  // disappears for visitors as soon as the edge copy expires.
-  res.setHeader('Vercel-CDN-Cache-Control', 'max-age=60, stale-while-revalidate=600');
-  return json(res, 200, {
-    stories,
-    featured: featured ? featured.slug : null,
-    stats: { stories: rows.length, countries: countries.size, reactions },
-  }, 'public, max-age=0, must-revalidate');
+  const ordered = featured ? [featured].concat(rows.filter((r) => r !== featured)) : rows;
+  return json(res, 200, { stories: ordered.map((r) => toPublic(r, { featured: r === featured })) }, cache);
 }
 
 async function submit(req, res) {
@@ -62,44 +64,39 @@ async function submit(req, res) {
     return json(res, 429, { error: 'You have sent a few stories already. Please wait an hour, or WhatsApp us on +254 795 180 704.' });
   }
 
-  const { row, photo } = validateSubmission(body);
+  const row = validateSubmission(body);
   row.ip_hash = ipHash;
-  if (photo) row.photo_path = await store.putPhoto(photo);
   const saved = await store.insert(row);
 
   try {
-    await notifyTeam(saved, siteOrigin(req), store);
+    await notifyTeam(saved, siteOrigin(req));
   } catch (err) {
     // The story is safe in the database; the team can still find it there. Do not fail the visitor.
     console.error('[api/stories] review email failed:', err.message);
   }
-  return json(res, 200, { ok: true });
+  // The writer's own private link, shown once, so nobody has to leave an email to stay in control
+  return json(res, 200, { ok: true, removeUrl: links.remove(siteOrigin(req), saved.id) });
 }
 
-function notifyTeam(s, origin, store) {
+function notifyTeam(s, origin) {
   const meta = [
-    ['Name shown', s.display_name],
-    ['Full name (private)', s.full_name || 'Not given'],
+    ['Shared by', SHARED_BY[s.shared_by]],
     ['Email (private)', s.email || 'Not given'],
-    ['Country', s.country],
-    ['Sharing as', SHARED_BY[s.shared_by]],
-    ['Recovery from', RECOVERED_FROM[s.recovered_from] || 'Not given'],
-    ['Milestone', s.milestone || 'Not given'],
     ['Language', LANGUAGES[s.language]],
+    ['Painting', painting(s.painting).name],
   ];
   const body =
     mail.para('“' + s.headline + '”', 'font-family:Georgia,serif;font-size:19px;color:#00335e') +
-    (s.photo_path ? '<p style="margin:16px 0"><img src="' + escapeHtml(store.photoUrl(s.photo_path)) + '" alt="" style="max-width:100%;border-radius:10px"></p>' : '') +
     '<p style="margin:16px 0;font-size:14px;line-height:1.7;color:#4a5d6d">' +
     meta.map(([k, v]) => '<strong style="color:#14222f">' + escapeHtml(k) + ':</strong> ' + escapeHtml(v)).join('<br>') + '</p>' +
-    PARTS.filter(([col]) => s[col]).map(([col, , label]) =>
-      '<p style="margin:18px 0 4px;font-size:13px;font-weight:bold;color:#3f7b45;text-transform:uppercase;letter-spacing:.04em">' + escapeHtml(label) + '</p>' + mail.para(s[col])).join('') +
+    partsOf(s).map((p) =>
+      '<p style="margin:18px 0 4px;font-size:15px;font-weight:bold;color:#3f7b45">' + escapeHtml(p.label) + '</p>' + mail.para(p.text)).join('') +
     mail.button(links.review(origin, s.id), 'Review this story') +
     mail.para('Nothing is on the website until you approve it on that page.', 'font-size:14px;color:#4a5d6d');
 
   return mail.sendMail({
     to: mail.MODERATOR(),
-    subject: 'New story to review: ' + s.display_name + ' (' + s.country + ')',
+    subject: 'New story to review: ' + s.headline,
     html: mail.layout('A new story is waiting for you', body),
     replyTo: s.email || undefined,
   });
