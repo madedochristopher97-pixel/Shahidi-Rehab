@@ -201,7 +201,7 @@ ul, ol { list-style: none; }
 }
 .header-calm .nav-link.active { font-weight: 400; }
 .header-calm .nav-link::after, .site-header.header-calm:not(.is-solid) .nav-link::after { height: 1px; background: #000; }
-.site-header.header-calm .menu-toggle { color: #000; border-color: rgba(0, 0, 0, 0.3); background: rgba(255, 255, 255, 0.35); }
+.site-header.header-calm .menu-toggle, .site-header.over-hero.header-calm:not(.is-solid) .menu-toggle { color: #000; border-color: rgba(0, 0, 0, 0.3); background: rgba(255, 255, 255, 0.35); }
 .talk-pill {
   display: inline-flex; align-items: center; justify-content: center; height: 37px; padding: 0 24px; border-radius: 26px;
   background: rgba(91, 246, 101, 0.18); border: 1px solid #000; box-shadow: 4px 3px 3.9px -2px rgba(0, 0, 0, 0.25);
