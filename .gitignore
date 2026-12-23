@@ -13,3 +13,7 @@ desktop.ini
 *.log
 
 .reanimate/
+
+# Local preview data and secrets
+.dev-data/
+.env.local
